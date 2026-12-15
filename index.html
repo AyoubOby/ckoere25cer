@@ -189,7 +189,6 @@
   let currentProfile = null;
   let activeChatUser = null;
 
-  // Check Session on Load
   window.onload = async () => {
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
@@ -203,9 +202,12 @@
     document.getElementById('usernameInput').style.display = isSignUp ? 'block' : 'none';
     document.getElementById('usernameInput').required = isSignUp;
     document.getElementById('authBtn').textContent = isSignUp ? 'Sign Up' : 'Log In';
-    document.getElementById('switchText').innerHTML = isSignUp
-      ? 'Have an account? <span onclick="toggleAuth()">Log in</span>'
-      : 'Don't have an account? <span onclick="toggleAuth()">Sign up</span>';
+    const switchEl = document.getElementById('switchText');
+    if (isSignUp) {
+      switchEl.innerHTML = 'Have an account? <span onclick="toggleAuth()">Log in</span>';
+    } else {
+      switchEl.innerHTML = 'No account yet? <span onclick="toggleAuth()">Sign up</span>';
+    }
     document.getElementById('authError').textContent = '';
   }
 
@@ -269,7 +271,6 @@
     if (tab === 'profile') loadMyProfile();
   }
 
-  // HOME FEED
   async function loadHome() {
     const container = document.getElementById('homeFeed');
     const { data, error } = await sb.from('posts').select('*').eq('type', 'post').order('created_at', { ascending: false });
@@ -293,7 +294,6 @@
     `).join('');
   }
 
-  // REELS FEED
   async function loadReels() {
     const container = document.getElementById('reelsFeed');
     const { data, error } = await sb.from('posts').select('*').eq('type', 'reel').order('created_at', { ascending: false });
@@ -326,7 +326,6 @@
     loadMyProfile();
   }
 
-  // SEARCH
   async function searchUsers() {
     const q = document.getElementById('searchBox').value.trim();
     const container = document.getElementById('searchResults');
@@ -346,7 +345,6 @@
     `).join('');
   }
 
-  // DIRECT MESSAGES
   async function loadDMUsers() {
     closeChat();
     const container = document.getElementById('dmUserList');
@@ -408,11 +406,10 @@
     await fetchMessages();
   }
 
-  // PROFILE
   async function loadMyProfile() {
     const container = document.getElementById('myPostsFeed');
     const { data } = await sb.from('posts').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: false });
-    if (!data || data.length === 0) { container.innerHTML = '<p style="color:#888;">You haven't posted anything yet.</p>'; return; }
+    if (!data || data.length === 0) { container.innerHTML = '<p style="color:#888;">You haven&#39;t posted anything yet.</p>'; return; }
     container.innerHTML = data.map(p => `
       <div class="post-card">
         <div class="post-header">
@@ -434,7 +431,6 @@
     }
   }
 
-  // CREATE MODAL
   function openCreateModal() { document.getElementById('createModal').classList.add('open'); }
   function closeCreateModal() { document.getElementById('createModal').classList.remove('open'); }
 
