@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Dynamic Website</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; background: #f8fafc; color: #0f172a; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .card { background: #ffffff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); margin-bottom: 20px; }
+    input, textarea, button { width: 100%; box-sizing: border-box; margin-bottom: 12px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    button { background: #2563eb; color: white; border: none; font-weight: 600; cursor: pointer; }
+    .btn-small { width: auto; padding: 8px 14px; font-size: 13px; margin: 0; }
+    .btn-danger { background: #dc2626; margin-top: 10px; }
+    .hidden { display: none; }
+    .post { border-bottom: 1px solid #e2e8f0; padding: 20px 0; }
+    .post:last-child { border-bottom: none; }
+    .post img { max-width: 100%; border-radius: 8px; margin-top: 12px; }
+    .status { font-size: 13px; color: #475569; margin-top: 8px; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>My Website</h1>
+    <button class="btn-small" onclick="toggleAdmin()">Admin Login</button>
+  </header>
+
+  <!-- Admin Panel -->
+  <div id="adminPanel" class="card hidden">
+    <h3>Admin Controls</h3>
+    <input type="password" id="tokenInput" placeholder="Paste your GitHub Token here">
+    <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 16px 0;">
+    <input type="text" id="titleInput" placeholder="Post Title">
+    <textarea id="contentInput" rows="3" placeholder="Write something..."></textarea>
+    <label style="font-size: 13px; color: #475569; display: block; margin-bottom: 6px;">Optional Image:</label>
+    <input type="file" id="imageInput" accept="image/*">
+    <button onclick="publishPost()">Publish Post</button>
+    <div id="status" class="status"></div>
+  </div>
+
+  <!-- Public Feed -->
+  <div class="card">
+    <div id="feed">Loading posts...</div>
+  </div>
+
+  <script>
+    // CHANGE THESE TWO LINES TO MATCH YOUR GITHUB:
+    const GITHUB_USER = 'AyoubOby';
+    const GITHUB_REPO = 'ckoere25cer';
+
+    const BRANCH = 'main';
+    const DATA_FILE = 'data.json';
+    let database = [];
+    let currentSha = '';
+
+    window.onload = loadPublicData;
+
+    function toggleAdmin() {
+      document.getElementById('adminPanel').classList.toggle('hidden');
+      renderFeed();
+    }
+
+    async function loadPublicData() {
+      const feed = document.getElementById('feed');
+      try {
+        const rawUrl = `https://githubusercontent.com{GITHUB_USER}/${GITHUB_REPO}/${BRANCH}/${DATA_FILE}?t=${Date.now()}`;
+        const res = await fetch(rawUrl);
+        if (!res.ok) throw new Error('Could not find data.json. Check your username/repo name.');
+        database = await res.json();
+        renderFeed();
+      } catch (err) {
+        feed.innerHTML = `<p style="color:red;">${err.message}</p>`;
+      }
+    }
+
+    function getHeaders() {
+      const token = document.getElementById('tokenInput').value.trim();
+      if (!token) throw new Error('Please paste your GitHub Token first.');
+      return {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+    }
+
+    async function fetchLatestSha() {
+      const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${DATA_FILE}`;
+      const res = await fetch(apiUrl, { headers: getHeaders() });
+      if (!res.ok) throw new Error('Invalid token or wrong repository name.');
+      const data = await res.json();
+      return data.sha;
+    }
+
+    async function uploadImageToGitHub(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const base64Content = reader.result.split(',')[1];
+            const fileName = `images/${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
+            const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${fileName}`;
+
+            const res = await fetch(apiUrl, {
+              method: 'PUT',
+              headers: getHeaders(),
+              body: JSON.stringify({ message: `Upload ${fileName}`, content: base64Content })
+            });
+
+            if (!res.ok) throw new Error('Image upload failed.');
+            resolve(`https://githubusercontent.com{GITHUB_USER}/${GITHUB_REPO}/${BRANCH}/${fileName}`);
+          } catch (err) { reject(err); }
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function publishPost() {
+      const status = document.getElementById('status');
+      const title = document.getElementById('titleInput').value.trim();
+      const content = document.getElementById('contentInput').value.trim();
+      const imageFile = document.getElementById('imageInput').files[0];
+
+      if (!title || !content) return alert('Please fill in both Title and Content.');
+
+      try {
+        status.textContent = 'Connecting to GitHub...';
+        currentSha = await fetchLatestSha();
+
+        let imageUrl = '';
+        if (imageFile) {
+          status.textContent = 'Uploading image...';
+          imageUrl = await uploadImageToGitHub(imageFile);
+        }
+
+        status.textContent = 'Saving post...';
+        database.unshift({ id: Date.now(), title, content, imageUrl });
+        await commitDatabase(`Add post: ${title}`);
+
+        document.getElementById('titleInput').value = '';
+        document.getElementById('contentInput').value = '';
+        document.getElementById('imageInput').value = '';
+        status.textContent = 'Success! Post published.';
+      } catch (err) {
+        status.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function deletePost(id) {
+      const status = document.getElementById('status');
+      try {
+        status.textContent = 'Deleting...';
+        currentSha = await fetchLatestSha();
+        database = database.filter(item => item.id !== id);
+        await commitDatabase(`Delete post ${id}`);
+        status.textContent = 'Deleted!';
+      } catch (err) {
+        status.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function commitDatabase(message) {
+      const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${DATA_FILE}`;
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(database, null, 2))));
+
+      const res = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: getHeaders(),
+        body: JSON.stringify({ message, content: encoded, sha: currentSha })
+      });
+
+      if (!res.ok) throw new Error('Failed to save to data.json');
+      renderFeed();
+    }
+
+    function renderFeed() {
+      const feed = document.getElementById('feed');
+      const isAdmin = !document.getElementById('adminPanel').classList.contains('hidden');
+
+      if (database.length === 0) {
+        feed.innerHTML = '<p>No posts yet. Click "Admin Login" at the top right to add your first post!</p>';
+        return;
+      }
+
+      feed.innerHTML = database.map(item => `
+        <div class="post">
+          <h3>${item.title}</h3>
+          <p>${item.content}</p>
+          ${item.imageUrl ? `<img src="${item.imageUrl}" alt="Post image">` : ''}
+          ${isAdmin ? `<button class="btn-small btn-danger" onclick="deletePost(${item.id})">Delete</button>` : ''}
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
