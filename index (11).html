@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign In - My Website</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+  .center-box { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .card { background: #fff; width: 100%; max-width: 420px; padding: 28px; border-radius: 14px; box-shadow: 0 8px 20px rgba(0,0,0,0.06); }
+  .app { max-width: 680px; width: 100%; margin: 24px auto; padding: 0 16px; }
+  .app .card { max-width: 100%; margin-bottom: 18px; }
+  header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 14px 20px; border-radius: 12px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; color: #334155; }
+  input, textarea { width: 100%; padding: 11px; margin-bottom: 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; }
+  input:focus, textarea:focus { border-color: #2563eb; }
+  button { width: 100%; padding: 11px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  .btn-sm { width: auto; padding: 7px 14px; font-size: 13px; }
+  .btn-gray { background: #e2e8f0; color: #0f172a; }
+  .btn-gray:hover { background: #cbd5e1; }
+  .btn-red { background: #dc2626; width: auto; padding: 5px 10px; font-size: 12px; margin-top: 8px; }
+  .btn-red:hover { background: #b91c1c; }
+  .links { display: flex; justify-content: space-between; margin-top: 14px; font-size: 13px; }
+  .link { background: none; border: none; color: #2563eb; width: auto; padding: 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .link:hover { text-decoration: underline; background: none; }
+  .msg { font-size: 13px; text-align: center; margin-top: 10px; font-weight: 600; color: #dc2626; }
+  .msg.ok { color: #16a34a; }
+  .hidden { display: none !important; }
+  .post { border-bottom: 1px solid #e2e8f0; padding: 16px 0; }
+  .post:last-child { border-bottom: none; }
+  .post img { max-width: 100%; border-radius: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<div id="authScreen" class="center-box">
+  <div class="card">
+    <h2 id="authTitle" style="margin:0 0 6px; text-align:center;">Welcome Back</h2>
+    <p id="authSub" style="margin:0 0 20px; text-align:center; color:#64748b; font-size:14px;">Sign in to continue</p>
+
+    <div id="tokenBox" class="hidden" style="background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:14px;">
+      <label>GitHub Token</label>
+      <input type="password" id="tokenInput" placeholder="github_pat_..." style="margin-bottom:8px;">
+      <button type="button" class="btn-sm" onclick="saveToken()">Save Token</button>
+    </div>
+
+    <form onsubmit="handleAuth(event)">
+      <label>Username</label>
+      <input type="text" id="userInput" placeholder="Username" required>
+      <label>Password</label>
+      <input type="password" id="passInput" placeholder="Password" required>
+      <button type="submit" id="submitBtn">Sign In</button>
+    </form>
+
+    <div id="authMsg" class="msg"></div>
+
+    <div class="links">
+      <button type="button" class="link" onclick="toggleMode()" id="modeBtn">Create an account</button>
+      <button type="button" class="link" onclick="toggleToken()">GitHub Token</button>
+    </div>
+  </div>
+</div>
+
+<div id="appScreen" class="app hidden">
+  <header>
+    <div>
+      <strong>My Website</strong>
+      <div style="font-size:12px; color:#64748b;">Logged in as <span id="userBadge"></span></div>
+    </div>
+    <button class="btn-sm btn-gray" onclick="signOut()">Sign Out</button>
+  </header>
+
+  <div class="card">
+    <h3 style="margin-top:0;">New Post</h3>
+    <input type="text" id="titleInput" placeholder="Title">
+    <textarea id="contentInput" rows="3" placeholder="Write something..."></textarea>
+    <input type="file" id="imageInput" accept="image/*">
+    <button onclick="publishPost()">Publish</button>
+    <div id="postMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Feed</h3>
+    <div id="feed">Loading...</div>
+  </div>
+</div>
+
+<script>
+const USER = 'AyoubOby';
+const REPO = 'ckoere25cer';
+const BRANCH = 'main';
+const DATA_FILE = 'data.json';
+const USERS_FILE = 'users.json';
+
+const PROTO = 'https' + '://';
+const RAW = PROTO + ['raw', 'githubusercontent', 'com'].join('.') + '/' + USER + '/' + REPO + '/' + BRANCH;
+const API = PROTO + ['api', 'github', 'com'].join('.') + '/repos/' + USER + '/' + REPO + '/contents';
+
+let isRegister = false;
+let currentUser = null;
+let posts = [];
+let postsSha = '';
+
+window.onload = function() {
+  const t = localStorage.getItem('gh_token');
+  if (t) document.getElementById('tokenInput').value = t;
+  const u = localStorage.getItem('app_user');
+  if (u) { currentUser = JSON.parse(u); enterApp(); }
+};
+
+function toggleToken() { document.getElementById('tokenBox').classList.toggle('hidden'); }
+
+function saveToken() {
+  const t = document.getElementById('tokenInput').value.trim();
+  if (!t) return;
+  localStorage.setItem('gh_token', t);
+  setMsg('authMsg', 'Token saved!', true);
+  document.getElementById('tokenBox').classList.add('hidden');
+}
+
+function toggleMode() {
+  isRegister = !isRegister;
+  document.getElementById('authTitle').textContent = isRegister ? 'Create Account' : 'Welcome Back';
+  document.getElementById('authSub').textContent = isRegister ? 'Register a new user' : 'Sign in to continue';
+  document.getElementById('submitBtn').textContent = isRegister ? 'Sign Up' : 'Sign In';
+  document.getElementById('modeBtn').textContent = isRegister ? 'Back to Sign In' : 'Create an account';
+  setMsg('authMsg', '');
+}
+
+function setMsg(id, txt, ok) {
+  const el = document.getElementById(id);
+  el.textContent = txt;
+  el.className = ok ? 'msg ok' : 'msg';
+}
+
+function headers() {
+  const t = localStorage.getItem('gh_token') || document.getElementById('tokenInput').value.trim();
+  if (!t) throw new Error('Click "GitHub Token" below and paste your token first.');
+  return { 'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' };
+}
+
+async function getUsers() {
+  const res = await fetch(API + '/' + USERS_FILE + '?t=' + Date.now(), { headers: headers() });
+  if (res.status === 404) return { list: [{ username: 'admin', password: '1234', role: 'admin' }], sha: null };
+  if (!res.ok) throw new Error('GitHub Token error (HTTP ' + res.status + ')');
+  const data = await res.json();
+  return { list: JSON.parse(decodeURIComponent(escape(atob(data.content)))), sha: data.sha };
+}
+
+async function saveUsers(list, sha, msg) {
+  const body = { message: msg, content: btoa(unescape(encodeURIComponent(JSON.stringify(list, null, 2)))) };
+  if (sha) body.sha = sha;
+  const res = await fetch(API + '/' + USERS_FILE, { method: 'PUT', headers: headers(), body: JSON.stringify(body) });
+  if (!res.ok) throw new Error('Failed to save users.json');
+}
+
+async function handleAuth(e) {
+  e.preventDefault();
+  const u = document.getElementById('userInput').value.trim();
+  const p = document.getElementById('passInput').value.trim();
+  try {
+    setMsg('authMsg', 'Checking...', true);
+    const data = await getUsers();
+    if (isRegister) {
+      if (data.list.some(function(x) { return x.username.toLowerCase() === u.toLowerCase(); })) throw new Error('Username taken.');
+      const newUser = { username: u, password: p, role: 'user' };
+      data.list.push(newUser);
+      await saveUsers(data.list, data.sha, 'Register ' + u);
+      currentUser = { username: u, role: 'user' };
+    } else {
+      const found = data.list.find(function(x) { return x.username.toLowerCase() === u.toLowerCase() && x.password === p; });
+      if (!found) throw new Error('Invalid username or password.');
+      if (!data.sha) await saveUsers(data.list, null, 'Init users.json');
+      currentUser = { username: found.username, role: found.role };
+    }
+    localStorage.setItem('app_user', JSON.stringify(currentUser));
+    enterApp();
+  } catch (err) { setMsg('authMsg', err.message, false); }
+}
+
+function signOut() {
+  currentUser = null;
+  localStorage.removeItem('app_user');
+  document.getElementById('appScreen').classList.add('hidden');
+  document.getElementById('authScreen').classList.remove('hidden');
+  document.getElementById('passInput').value = '';
+  setMsg('authMsg', '');
+}
+
+function enterApp() {
+  document.getElementById('authScreen').classList.add('hidden');
+  document.getElementById('appScreen').classList.remove('hidden');
+  document.getElementById('userBadge').textContent = '@' + currentUser.username;
+  loadPosts();
+}
+
+async function loadPosts() {
+  const feed = document.getElementById('feed');
+  try {
+    const res = await fetch(API + '/' + DATA_FILE + '?t=' + Date.now(), { headers: headers() });
+    if (!res.ok) throw new Error('Could not load data.json');
+    const data = await res.json();
+    postsSha = data.sha;
+    posts = JSON.parse(decodeURIComponent(escape(atob(data.content))));
+    renderFeed();
+  } catch (err) { feed.textContent = err.message; }
+}
+
+function uploadImg(file) {
+  return new Promise(function(resolve, reject) {
+    const r = new FileReader();
+    r.onload = async function() {
+      try {
+        const b64 = r.result.split(',')[1];
+        const path = 'images/' + Date.now() + '_' + file.name.replace(/\s+/g, '_');
+        const res = await fetch(API + '/' + path, {
+          method: 'PUT', headers: headers(),
+          body: JSON.stringify({ message: 'Upload ' + path, content: b64 })
+        });
+        if (!res.ok) throw new Error('Image upload failed');
+        resolve(RAW + '/' + path);
+      } catch (e) { reject(e); }
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+async function publishPost() {
+  const title = document.getElementById('titleInput').value.trim();
+  const content = document.getElementById('contentInput').value.trim();
+  const file = document.getElementById('imageInput').files[0];
+  if (!title || !content) return alert('Fill in title and content.');
+  try {
+    setMsg('postMsg', 'Publishing...', true);
+    await loadPosts();
+    const imgUrl = file ? await uploadImg(file) : '';
+    posts.unshift({ id: Date.now(), author: currentUser.username, title: title, content: content, imageUrl: imgUrl });
+    await savePosts('Post by ' + currentUser.username);
+    document.getElementById('titleInput').value = '';
+    document.getElementById('contentInput').value = '';
+    document.getElementById('imageInput').value = '';
+    setMsg('postMsg', 'Published!', true);
+  } catch (err) { setMsg('postMsg', err.message, false); }
+}
+
+async function deletePost(id) {
+  try {
+    setMsg('postMsg', 'Deleting...', true);
+    await loadPosts();
+    posts = posts.filter(function(x) { return x.id !== id; });
+    await savePosts('Delete post ' + id);
+    setMsg('postMsg', 'Deleted.', true);
+  } catch (err) { setMsg('postMsg', err.message, false); }
+}
+
+async function savePosts(msg) {
+  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(posts, null, 2))));
+  const res = await fetch(API + '/' + DATA_FILE, {
+    method: 'PUT', headers: headers(),
+    body: JSON.stringify({ message: msg, content: encoded, sha: postsSha })
+  });
+  if (!res.ok) throw new Error('Failed to save data.json');
+  const data = await res.json();
+  postsSha = data.content.sha;
+  renderFeed();
+}
+
+function renderFeed() {
+  const feed = document.getElementById('feed');
+  feed.innerHTML = '';
+  if (posts.length === 0) {
+    feed.textContent = 'No posts yet.';
+    return;
+  }
+  posts.forEach(function(item) {
+    const div = document.createElement('div');
+    div.className = 'post';
+
+    const meta = document.createElement('div');
+    meta.style.cssText = 'font-size:12px; color:#64748b; margin-bottom:4px;';
+    meta.textContent = 'Posted by @' + (item.author || 'admin');
+    div.appendChild(meta);
+
+    const h4 = document.createElement('h4');
+    h4.style.margin = '4px 0';
+    h4.textContent = item.title;
+    div.appendChild(h4);
+
+    const p = document.createElement('p');
+    p.style.margin = '6px 0';
+    p.textContent = item.content;
+    div.appendChild(p);
+
+    if (item.imageUrl) {
+      const img = document.createElement('img');
+      img.src = item.imageUrl;
+      div.appendChild(img);
+    }
+
+    if (currentUser.role === 'admin' || item.author === currentUser.username) {
+      const btn = document.createElement('button');
+      btn.className = 'btn-red';
+      btn.textContent = 'Delete';
+      btn.onclick = function() { deletePost(item.id); };
+      div.appendChild(btn);
+    }
+
+    feed.appendChild(div);
+  });
+}
+</script>
+</body>
+</html>
