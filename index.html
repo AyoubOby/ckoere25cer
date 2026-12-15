@@ -26,7 +26,6 @@
     <button class="btn-small" onclick="toggleAdmin()">Admin Login</button>
   </header>
 
-  <!-- Admin Panel -->
   <div id="adminPanel" class="card hidden">
     <h3>Admin Controls</h3>
     <input type="password" id="tokenInput" placeholder="Paste your GitHub Token here">
@@ -39,18 +38,20 @@
     <div id="status" class="status"></div>
   </div>
 
-  <!-- Public Feed -->
   <div class="card">
     <div id="feed">Loading posts...</div>
   </div>
 
   <script>
-    // CHANGE THESE TWO LINES TO MATCH YOUR GITHUB:
     const GITHUB_USER = 'AyoubOby';
     const GITHUB_REPO = 'ckoere25cer';
-
     const BRANCH = 'main';
     const DATA_FILE = 'data.json';
+
+    // Safe URL builders
+    const RAW_BASE = ['https:/', 'https://githubusercontent.com', GITHUB_USER, GITHUB_REPO, BRANCH].join('/');
+    const API_BASE = ['https:/', 'https://github.com', 'repos', GITHUB_USER, GITHUB_REPO, 'contents'].join('/');
+
     let database = [];
     let currentSha = '';
 
@@ -64,13 +65,12 @@
     async function loadPublicData() {
       const feed = document.getElementById('feed');
       try {
-        const rawUrl = `https://githubusercontent.com{GITHUB_USER}/${GITHUB_REPO}/${BRANCH}/${DATA_FILE}?t=${Date.now()}`;
-        const res = await fetch(rawUrl);
-        if (!res.ok) throw new Error('Could not find data.json. Check your username, repo name, or make sure the repo is Public.');
+        const res = await fetch(RAW_BASE + '/' + DATA_FILE + '?t=' + Date.now());
+        if (!res.ok) throw new Error('Could not find data.json (HTTP ' + res.status + '). Make sure data.json exists and the repo is Public.');
         database = await res.json();
         renderFeed();
       } catch (err) {
-        feed.innerHTML = `<p style="color:red;">${err.message}</p>`;
+        feed.innerHTML = '<p style="color:red;">' + err.message + '</p>';
       }
     }
 
@@ -78,16 +78,15 @@
       const token = document.getElementById('tokenInput').value.trim();
       if (!token) throw new Error('Please paste your GitHub Token first.');
       return {
-        'Authorization': `Bearer ${token}`,
+        'Authorization': 'Bearer ' + token,
         'Accept': 'application/vnd.github+json',
         'Content-Type': 'application/json'
       };
     }
 
     async function fetchLatestSha() {
-      const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${DATA_FILE}`;
-      const res = await fetch(apiUrl, { headers: getHeaders() });
-      if (!res.ok) throw new Error('Invalid token or wrong repository name.');
+      const res = await fetch(API_BASE + '/' + DATA_FILE, { headers: getHeaders() });
+      if (!res.ok) throw new Error('Invalid token or wrong permissions (HTTP ' + res.status + ').');
       const data = await res.json();
       return data.sha;
     }
@@ -98,17 +97,16 @@
         reader.onload = async () => {
           try {
             const base64Content = reader.result.split(',')[1];
-            const fileName = `images/${Date.now()}_${file.name.replace(/\s+/g, '_')}`;
-            const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${fileName}`;
+            const fileName = 'images/' + Date.now() + '_' + file.name.replace(/\s+/g, '_');
 
-            const res = await fetch(apiUrl, {
+            const res = await fetch(API_BASE + '/' + fileName, {
               method: 'PUT',
               headers: getHeaders(),
-              body: JSON.stringify({ message: `Upload ${fileName}`, content: base64Content })
+              body: JSON.stringify({ message: 'Upload ' + fileName, content: base64Content })
             });
 
             if (!res.ok) throw new Error('Image upload failed.');
-            resolve(`https://githubusercontent.com{GITHUB_USER}/${GITHUB_REPO}/${BRANCH}/${fileName}`);
+            resolve(RAW_BASE + '/' + fileName);
           } catch (err) { reject(err); }
         };
         reader.readAsDataURL(file);
@@ -134,15 +132,15 @@
         }
 
         status.textContent = 'Saving post...';
-        database.unshift({ id: Date.now(), title, content, imageUrl });
-        await commitDatabase(`Add post: ${title}`);
+        database.unshift({ id: Date.now(), title: title, content: content, imageUrl: imageUrl });
+        await commitDatabase('Add post: ' + title);
 
         document.getElementById('titleInput').value = '';
         document.getElementById('contentInput').value = '';
         document.getElementById('imageInput').value = '';
         status.textContent = 'Success! Post published.';
       } catch (err) {
-        status.textContent = `Error: ${err.message}`;
+        status.textContent = 'Error: ' + err.message;
       }
     }
 
@@ -152,21 +150,20 @@
         status.textContent = 'Deleting...';
         currentSha = await fetchLatestSha();
         database = database.filter(item => item.id !== id);
-        await commitDatabase(`Delete post ${id}`);
+        await commitDatabase('Delete post ' + id);
         status.textContent = 'Deleted!';
       } catch (err) {
-        status.textContent = `Error: ${err.message}`;
+        status.textContent = 'Error: ' + err.message;
       }
     }
 
     async function commitDatabase(message) {
-      const apiUrl = `https://github.com{GITHUB_USER}/${GITHUB_REPO}/contents/${DATA_FILE}`;
       const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(database, null, 2))));
 
-      const res = await fetch(apiUrl, {
+      const res = await fetch(API_BASE + '/' + DATA_FILE, {
         method: 'PUT',
         headers: getHeaders(),
-        body: JSON.stringify({ message, content: encoded, sha: currentSha })
+        body: JSON.stringify({ message: message, content: encoded, sha: currentSha })
       });
 
       if (!res.ok) throw new Error('Failed to save to data.json');
@@ -182,14 +179,14 @@
         return;
       }
 
-      feed.innerHTML = database.map(item => `
-        <div class="post">
-          <h3>${item.title}</h3>
-          <p>${item.content}</p>
-          ${item.imageUrl ? `<img src="${item.imageUrl}" alt="Post image">` : ''}
-          ${isAdmin ? `<button class="btn-small btn-danger" onclick="deletePost(${item.id})">Delete</button>` : ''}
-        </div>
-      `).join('');
+      feed.innerHTML = database.map(item => 
+        '<div class="post">' +
+          '<h3>' + item.title + '</h3>' +
+          '<p>' + item.content + '</p>' +
+          (item.imageUrl ? '<img src="' + item.imageUrl + '" alt="Post image">' : '') +
+          (isAdmin ? '<button class="btn-small btn-danger" onclick="deletePost(' + item.id + ')">Delete</button>' : '') +
+        '</div>'
+      ).join('');
     }
   </script>
 </body>
