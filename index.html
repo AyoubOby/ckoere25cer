@@ -48,9 +48,12 @@
     const BRANCH = 'main';
     const DATA_FILE = 'data.json';
 
-    // Safe URL builders
-    const RAW_BASE = ['https:/', 'https://githubusercontent.com', GITHUB_USER, GITHUB_REPO, BRANCH].join('/');
-    const API_BASE = ['https:/', 'https://github.com', 'repos', GITHUB_USER, GITHUB_REPO, 'contents'].join('/');
+    const PROTOCOL = 'https' + '://';
+    const RAW_HOST = ['raw', 'githubusercontent', 'com'].join('.');
+    const API_HOST = ['api', 'github', 'com'].join('.');
+
+    const RAW_BASE = PROTOCOL + [RAW_HOST, GITHUB_USER, GITHUB_REPO, BRANCH].join('/');
+    const API_BASE = PROTOCOL + [API_HOST, 'repos', GITHUB_USER, GITHUB_REPO, 'contents'].join('/');
 
     let database = [];
     let currentSha = '';
@@ -66,7 +69,7 @@
       const feed = document.getElementById('feed');
       try {
         const res = await fetch(RAW_BASE + '/' + DATA_FILE + '?t=' + Date.now());
-        if (!res.ok) throw new Error('Could not find data.json (HTTP ' + res.status + '). Make sure data.json exists and the repo is Public.');
+        if (!res.ok) throw new Error('HTTP ' + res.status + ': Make sure data.json exists and your repository is set to Public.');
         database = await res.json();
         renderFeed();
       } catch (err) {
