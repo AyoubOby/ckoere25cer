@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Dynamic Website</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
+    .center-box { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .card { background: #fff; width: 100%; max-width: 420px; padding: 28px; border-radius: 14px; box-shadow: 0 8px 20px rgba(0,0,0,0.06); }
+    .app { max-width: 680px; width: 100%; margin: 24px auto; padding: 0 16px; }
+    .app .card { max-width: 100%; margin-bottom: 18px; }
+    header { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 14px 20px; border-radius: 12px; margin-bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; color: #334155; }
+    input, textarea { width: 100%; padding: 11px; margin-bottom: 14px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; }
+    input:focus, textarea:focus { border-color: #2563eb; }
+    button { width: 100%; padding: 11px; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-sm { width: auto; padding: 7px 14px; font-size: 13px; }
+    .btn-gray { background: #e2e8f0; color: #0f172a; }
+    .btn-gray:hover { background: #cbd5e1; }
+    .btn-red { background: #dc2626; width: auto; padding: 5px 10px; font-size: 12px; margin-top: 8px; }
+    .btn-red:hover { background: #b91c1c; }
+    .links { text-align: center; margin-top: 14px; font-size: 13px; }
+    .link { background: none; border: none; color: #2563eb; width: auto; padding: 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .link:hover { text-decoration: underline; background: none; }
+    .msg { font-size: 13px; text-align: center; margin-top: 10px; font-weight: 600; color: #dc2626; }
+    .msg.ok { color: #16a34a; }
+    .hidden { display: none !important; }
+    .post { border-bottom: 1px solid #e2e8f0; padding: 16px 0; }
+    .post:last-child { border-bottom: none; }
+    .post-meta { font-size: 12px; color: #64748b; margin-bottom: 4px; }
+  </style>
+</head>
+<body>
+
+<div id="authScreen" class="center-box">
+  <div class="card">
+    <h2 id="authTitle" style="margin:0 0 6px; text-align:center;">Welcome Back</h2>
+    <p id="authSub" style="margin:0 0 20px; text-align:center; color:#64748b; font-size:14px;">Sign in to continue</p>
+
+    <form onsubmit="handleAuth(event)">
+      <div id="nameGroup" class="hidden">
+        <label>Display Name</label>
+        <input type="text" id="nameInput" placeholder="e.g. Adem Bouzidi">
+      </div>
+      <label>Email Address</label>
+      <input type="email" id="emailInput" placeholder="you@example.com" required>
+      <label>Password (min 6 characters)</label>
+      <input type="password" id="passInput" placeholder="••••••••" minlength="6" required>
+      <button type="submit" id="submitBtn">Sign In</button>
+    </form>
+
+    <div id="authMsg" class="msg"></div>
+
+    <div class="links">
+      <button type="button" class="link" onclick="toggleMode()" id="modeBtn">Don't have an account? Sign Up</button>
+    </div>
+  </div>
+</div>
+
+<div id="appScreen" class="app hidden">
+  <header>
+    <div>
+      <strong>My Website</strong>
+      <div style="font-size:12px; color:#64748b;">Signed in as <span id="userBadge"></span></div>
+    </div>
+    <button class="btn-sm btn-gray" onclick="signOut()">Sign Out</button>
+  </header>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Create a Post</h3>
+    <input type="text" id="titleInput" placeholder="Post Title">
+    <textarea id="contentInput" rows="3" placeholder="Write something..."></textarea>
+    <button id="publishBtn" onclick="publishPost()">Publish Post</button>
+    <div id="postMsg" class="msg"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0;">Feed</h3>
+    <div id="feed">Loading posts...</div>
+  </div>
+</div>
+
+<script>
+  const SUPABASE_URL = 'https://yzgbgtjlssncxssnqzgd.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_BaRh0BJ_J-HtdHKeTU-apg_MZb8b33v';
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let isRegister = false;
+  let currentUser = null;
+
+  window.onload = async function() {
+    const { data: { session } } = await db.auth.getSession();
+    if (session && session.user) {
+      currentUser = session.user;
+      enterApp();
+    }
+  };
+
+  function toggleMode() {
+    isRegister = !isRegister;
+    document.getElementById('authTitle').textContent = isRegister ? 'Create Account' : 'Welcome Back';
+    document.getElementById('authSub').textContent = isRegister ? 'Sign up with your email' : 'Sign in to continue';
+    document.getElementById('submitBtn').textContent = isRegister ? 'Sign Up' : 'Sign In';
+    document.getElementById('modeBtn').textContent = isRegister ? 'Already have an account? Sign In' : "Don't have an account? Sign Up";
+    document.getElementById('nameGroup').classList.toggle('hidden', !isRegister);
+    setMsg('authMsg', '');
+  }
+
+  function setMsg(id, txt, ok = false) {
+    const el = document.getElementById(id);
+    el.textContent = txt;
+    el.className = ok ? 'msg ok' : 'msg';
+  }
+
+  async function handleAuth(e) {
+    e.preventDefault();
+    const email = document.getElementById('emailInput').value.trim();
+    const password = document.getElementById('passInput').value;
+    const displayName = document.getElementById('nameInput').value.trim();
+    const btn = document.getElementById('submitBtn');
+
+    btn.disabled = true;
+    setMsg('authMsg', isRegister ? 'Creating account...' : 'Signing in...', true);
+
+    try {
+      if (isRegister) {
+        const authorName = displayName || email.split('@')[0];
+        const { data, error } = await db.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: authorName } }
+        });
+        if (error) throw error;
+        if (data.user && !data.session) {
+          setMsg('authMsg', 'Account created! Please check your email or turn off "Confirm email" in Supabase.', true);
+          btn.disabled = false;
+          return;
+        }
+        currentUser = data.user;
+      } else {
+        const { data, error } = await db.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        currentUser = data.user;
+      }
+      enterApp();
+    } catch (err) {
+      setMsg('authMsg', err.message, false);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function signOut() {
+    await db.auth.signOut();
+    currentUser = null;
+    document.getElementById('appScreen').classList.add('hidden');
+    document.getElementById('authScreen').classList.remove('hidden');
+    document.getElementById('passInput').value = '';
+    setMsg('authMsg', '');
+  }
+
+  function getAuthorName(user) {
+    if (user.user_metadata && user.user_metadata.display_name) {
+      return user.user_metadata.display_name;
+    }
+    return user.email ? user.email.split('@')[0] : 'User';
+  }
+
+  function enterApp() {
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('appScreen').classList.remove('hidden');
+    document.getElementById('userBadge').textContent = getAuthorName(currentUser);
+    loadPosts();
+  }
+
+  async function loadPosts() {
+    const feed = document.getElementById('feed');
+    const { data, error } = await db
+      .from('posts')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      feed.innerHTML = '<p style="color:#dc2626;">Error loading posts: ' + error.message + ' (Make sure you ran the SQL query in Supabase!)</p>';
+      return;
+    }
+
+    feed.innerHTML = '';
+    if (!data || data.length === 0) {
+      feed.textContent = 'No posts yet. Create the first one above!';
+      return;
+    }
+
+    data.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'post';
+
+      const meta = document.createElement('div');
+      meta.className = 'post-meta';
+      const dateStr = new Date(item.created_at).toLocaleString();
+      meta.textContent = 'Posted by ' + item.author + ' • ' + dateStr;
+      div.appendChild(meta);
+
+      const h4 = document.createElement('h4');
+      h4.style.margin = '4px 0';
+      h4.textContent = item.title;
+      div.appendChild(h4);
+
+      const p = document.createElement('p');
+      p.style.margin = '6px 0';
+      p.textContent = item.content;
+      div.appendChild(p);
+
+      if (currentUser && item.user_id === currentUser.id) {
+        const btn = document.createElement('button');
+        btn.className = 'btn-red';
+        btn.textContent = 'Delete';
+        btn.onclick = () => deletePost(item.id);
+        div.appendChild(btn);
+      }
+
+      feed.appendChild(div);
+    });
+  }
+
+  async function publishPost() {
+    const title = document.getElementById('titleInput').value.trim();
+    const content = document.getElementById('contentInput').value.trim();
+    const btn = document.getElementById('publishBtn');
+
+    if (!title || !content) return alert('Please fill in both Title and Content.');
+
+    btn.disabled = true;
+    setMsg('postMsg', 'Publishing...', true);
+
+    const { error } = await db.from('posts').insert([{
+      user_id: currentUser.id,
+      author: getAuthorName(currentUser),
+      title: title,
+      content: content
+    }]);
+
+    btn.disabled = false;
+
+    if (error) {
+      setMsg('postMsg', 'Error: ' + error.message, false);
+      return;
+    }
+
+    document.getElementById('titleInput').value = '';
+    document.getElementById('contentInput').value = '';
+    setMsg('postMsg', 'Published!', true);
+    loadPosts();
+  }
+
+  async function deletePost(id) {
+    setMsg('postMsg', 'Deleting...', true);
+    const { error } = await db.from('posts').delete().eq('id', id);
+    if (error) {
+      setMsg('postMsg', 'Error: ' + error.message, false);
+      return;
+    }
+    setMsg('postMsg', 'Deleted.', true);
+    loadPosts();
+  }
+</script>
+</body>
+</html>
